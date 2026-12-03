@@ -1,17 +1,18 @@
 # christmas-tree-v17.6
 
-A single-file, canvas-rendered Christmas tree — 3000 points of winter light.
+A single-file, canvas-rendered Christmas tree — 3000 points of winter light, with live music and your own photos hanging on it.
 
 **Live:** https://wangkeyx.github.io/christmas-tree-v17.6/
 
 ## What's inside
 
-- 3D point cloud tree (golden-angle spiral + cone distribution), depth-sorted and projected in real time
+- 3D point-cloud tree (golden-angle spiral + cone distribution), depth-sorted and projected in real time
 - 150 spiral fairy lights with per-bulb twinkle phase and glow sprites
-- Tilted camera, drag to rotate, wheel / pinch to zoom, tap to burst sparks
-- Eight-ray star topper with slow rotation and pulsing halo
-- Parallax snow, twinkling night sky, ground glow, vignette
-- No dependencies, no build step, no external assets — one `index.html`
+- **Background music** synthesised on the fly with the Web Audio API — a bell melody over pad chords, no audio file, no external request
+- **Photo upload** (button, drag & drop, up to 5): each photo becomes a textured 3D card pinned to the tree surface, perspective-mapped strip by strip and **rotating together with the tree** — it foreshortens, shows its dark back panel, and disappears behind the trunk as the tree spins
+- Tilted camera; drag to rotate, wheel / pinch to zoom, tap to burst sparks
+- Eight-ray star topper, parallax snow, twinkling sky, ground glow, vignette
+- No dependencies, no build step — one `index.html`
 
 ## Run locally
 
@@ -20,15 +21,21 @@ open index.html      # macOS
 xdg-open index.html  # Linux
 ```
 
-Or serve it:
+## Controls
 
-```bash
-python3 -m http.server 8000
-```
+| Action | Result |
+| --- | --- |
+| Drag / swipe | Rotate the tree |
+| Wheel / pinch | Zoom |
+| Tap the tree | Burst of sparks |
+| ♪ button | Music on / off (starts automatically on your first touch) |
+| Photo button | Pick 1–5 images; chips show what's hanging |
+
+Browsers only allow audio after a user gesture, so the first tap on the page starts the music.
 
 ## Deploy
 
-Enabled via GitHub Pages on the `main` branch, root path.
+GitHub Pages on the `main` branch, root path.
 
 ```bash
 git clone https://github.com/wangkeyx/christmas-tree-v17.6.git
@@ -40,5 +47,6 @@ git push
 
 ## Notes
 
-- Rendering is fully client-side; nothing is fetched at runtime.
-- Point count and fit are auto-tuned for phones (< 620 px width).
+- Rendering is fully client-side; the only runtime input is the images you choose (kept in memory as blob URLs, never uploaded).
+- Music is generated, not sampled — nothing to license.
+- Photo count, card size and tree density auto-tune on phones (< 620 px width).
