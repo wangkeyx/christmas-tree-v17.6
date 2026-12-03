@@ -100,26 +100,6 @@
   }
   @keyframes ring{0%{transform:scale(.86);opacity:.75}100%{transform:scale(1.38);opacity:0}}
 
-  /* 照片缩略图 */
-  .chips{
-    position:fixed;left:16px;right:76px;bottom:calc(116px + env(safe-area-inset-bottom));
-    z-index:4;display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-start;
-    pointer-events:none;max-width:calc(100vw - 100px);
-  }
-  .chip{
-    position:relative;width:46px;height:46px;border-radius:9px;overflow:hidden;
-    border:1px solid rgba(255,210,140,.34);pointer-events:auto;
-    box-shadow:0 6px 16px rgba(0,0,0,.45);
-    animation:chipIn .32s cubic-bezier(.2,.9,.3,1.3) both;
-  }
-  .chip img{width:100%;height:100%;object-fit:cover;display:block}
-  .chip-x{
-    position:absolute;top:0;right:0;width:16px;height:16px;border:0;padding:0;
-    border-radius:0 0 0 8px;background:rgba(6,14,28,.86);color:#ffd2a0;
-    font-size:11px;line-height:16px;cursor:pointer;-webkit-appearance:none;appearance:none;
-  }
-  @keyframes chipIn{from{opacity:0;transform:scale(.7) translateY(6px)}to{opacity:1;transform:none}}
-
   /* 轻提示 */
   .toast{
     position:fixed;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));z-index:5;
@@ -153,7 +133,7 @@
   <span class="sub">STAY WARM · 2026</span>
 </div>
 
-<div class="hint" id="hint">拖动旋转 · 滚轮 / 双指缩放 · 点击点亮</div>
+<div class="hint" id="hint">拖动旋转 · 缩放 · 点击点亮 · 长按相机清空照片</div>
 
 <div class="dock">
   <button class="dock-btn on" id="musicBtn" aria-label="背景音乐" title="背景音乐">
@@ -173,7 +153,6 @@
 </div>
 
 <input type="file" id="fileInput" accept="image/*" multiple hidden />
-<div class="chips" id="chips"></div>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -658,16 +637,11 @@
     ctx.fillRect(0, 0, W, H);
   }
 
-  /* ============ 3D 照片卡片（跟着树一起转） ============ */
+  /* ============ 照片：绕着圣诞树随机飞舞 ============ */
   const photos = [];
   const MAX_PHOTOS = 5;
-  const SLOTS = [
-    { y: 0.25, ang: 4.62, w: 100 },
-    { y: 0.48, ang: 3.80, w: 86 },
-    { y: 0.37, ang: 5.50, w: 92 },
-    { y: 0.65, ang: 4.94, w: 70 },
-    { y: 0.16, ang: 5.88, w: 80 }
-  ];
+  const PHOTO_W = [78, 68, 74, 62, 66];
+  let photoSeq = 0;
   const QA = { x: 0, y: 0, s: 1, z: 1 };
   const QB = { x: 0, y: 0, s: 1, z: 1 };
   const QC = { x: 0, y: 0, s: 1, z: 1 };
@@ -676,16 +650,34 @@
   const QBR = { x: 0, y: 0, s: 1, z: 1 };
   const QBL = { x: 0, y: 0, s: 1, z: 1 };
 
+  // 每张照片一套随机飞行参数：公转方向、速度、高度、半径、摆动、翻滚
+  function makePhoto(img, url) {
+    return {
+      img, url, ar: 1, ready: false,
+      slot: photoSeq++ % PHOTO_W.length,
+      ang0: (photoSeq * 2.39996) % (Math.PI * 2) + (Math.random() - 0.5) * 0.55,
+      spin: (0.05 + Math.random() * 0.10) * (Math.random() < 0.3 ? -1 : 1),
+      baseY: TREE_H * (0.19 + ((photoSeq * 0.618) % 1) * 0.50 + (Math.random() - 0.5) * 0.06),
+      bamp: 16 + Math.random() * 34,
+      bs: 0.22 + Math.random() * 0.30,
+      bp: Math.random() * 6.28,
+      rmul: 1.55 + Math.random() * 0.45,
+      rOff: 12 + Math.random() * 26,
+      swa: 0.06 + Math.random() * 0.12,
+      sws: 0.30 + Math.random() * 0.50,
+      swp: Math.random() * 6.28,
+      rla: 0.04 + Math.random() * 0.08,
+      rls: 0.25 + Math.random() * 0.40,
+      rlp: Math.random() * 6.28
+    };
+  }
+
   function layoutPhotos() {
     const shrink = W < 620 ? 0.66 : 1;
-    photos.forEach((p, i) => {
-      const s = SLOTS[i % SLOTS.length];
-      p.yw = TREE_H * s.y;
-      p.ang = s.ang;
-      p.ww = s.w * shrink;
+    photos.forEach(p => {
+      p.ww = PHOTO_W[p.slot % PHOTO_W.length] * shrink;
       p.ar = p.ar || 1;
       p.hw = Math.min(p.ww * p.ar, p.ww * 1.35);
-      p.ph = i * 1.7;
     });
   }
 
@@ -693,58 +685,77 @@
     if (!photos.length) return;
     ctx.save();
     ctx.globalCompositeOperation = 'source-over';
+    const t = time * 0.001;
 
     for (let i = 0; i < photos.length; i++) {
       const p = photos[i];
       if (!p.ready) continue;
 
-      const taper = Math.pow(1 - p.yw / TREE_H, 0.92);
-      const rad = BASE_R * taper * 0.93;
-      const px = Math.cos(p.ang) * rad;
-      const pz = Math.sin(p.ang) * rad;
-      const ux = -Math.sin(p.ang), uz = Math.cos(p.ang);
-      const halfW = p.ww / 2, halfH = p.hw / 2;
-      const bob = Math.sin(time * 0.0011 + p.ph) * 2.6;
+      // 环绕轨迹
+      const ang = p.ang0 + t * p.spin;
+      const yw = p.baseY + Math.sin(t * p.bs + p.bp) * p.bamp;
+      const hy = Math.min(Math.max(yw, 0), TREE_H * 0.92);
+      const taper = Math.pow(1 - hy / TREE_H, 0.92);
+      const sNow = proj.f / proj.dist;
+      const maxRad = (W * (W < H ? 0.32 : 0.43)) / Math.max(sNow, 0.2);
+      const rad = Math.min(BASE_R * taper * p.rmul + p.rOff, maxRad);
+      const cxp = Math.cos(ang) * rad;
+      const czp = Math.sin(ang) * rad;
 
-      // 法线是否朝向镜头
-      const nX = Math.cos(p.ang), nZ = Math.sin(p.ang);
-      const nZ1 = nX * proj.sinY + nZ * proj.cosY;
-      const ndot = nZ1 * proj.cosX;
-      if (Math.abs(ndot) < 0.22) continue;   // 侧到看不见时直接跳过，避免薄片
+      // 卡片自身：轻微侧摆 + 翻滚；正面时再向镜头“偏一点头”，免得总是侧对
+      let aCard = ang + Math.sin(t * p.sws + p.swp) * p.swa;
+      const aPhys = aCard;
+      const nPhys = Math.cos(aPhys) * proj.sinY + Math.sin(aPhys) * proj.cosY;
+      if (nPhys < 0) {
+        const aFace = cam.rotY + Math.PI * 0.5;
+        let d = (aFace - aCard) % (Math.PI * 2);
+        if (d > Math.PI) d -= Math.PI * 2;
+        if (d < -Math.PI) d += Math.PI * 2;
+        aCard += d * 0.55;
+      }
+      const ux = -Math.sin(aCard), uz = Math.cos(aCard);
+      const roll = Math.sin(t * p.rls + p.rlp) * p.rla;
+      const vx = -uz * Math.sin(roll);
+      const vy = Math.cos(roll);
+      const vz = ux * Math.sin(roll);
+      const halfW = p.ww / 2, halfH = p.hw / 2;
+
+      // 朝向：法线 = u × v
+      const nX = uz * vy, nZ = -ux * vy;   // 卡片朝外的法线
+      const ndot = nX * proj.sinY + nZ * proj.cosY;
+      if (Math.abs(ndot) < 0.24) continue;   // 侧到看不见时跳过
       const facing = ndot < 0;
       if (facing !== frontPass) continue;
 
       // 四角
-      const cx0 = px, cz0 = pz;
-      const yTop = p.yw + halfH + bob;
-      const yBot = p.yw - halfH + bob;
-      project(cx0 - ux * halfW, yTop, cz0 - uz * halfW, QTL);
-      project(cx0 + ux * halfW, yTop, cz0 + uz * halfW, QTR);
-      project(cx0 + ux * halfW, yBot, cz0 + uz * halfW, QBR);
-      project(cx0 - ux * halfW, yBot, cz0 - uz * halfW, QBL);
+      project(cxp - ux * halfW + vx * halfH, yw + vy * halfH, czp - uz * halfW + vz * halfH, QTL);
+      project(cxp + ux * halfW + vx * halfH, yw + vy * halfH, czp + uz * halfW + vz * halfH, QTR);
+      project(cxp + ux * halfW - vx * halfH, yw - vy * halfH, czp + uz * halfW - vz * halfH, QBR);
+      project(cxp - ux * halfW - vx * halfH, yw - vy * halfH, czp - uz * halfW - vz * halfH, QBL);
       if (QTR.z < 40) continue;
 
-      // 卡片外发光
-      project(cx0, p.yw + bob, cz0, P);
-      const gw = p.ww * P.s * 1.6;
+      // 外发光
+      project(cxp, yw, czp, P);
+      const gw = p.ww * P.s * 1.5;
       ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = facing ? (0.16 + 0.06 * Math.sin(time * 0.0016 + p.ph)) : 0.05;
+      ctx.globalAlpha = facing ? (0.15 + 0.06 * Math.sin(time * 0.0016 + p.bp)) : 0.05;
       ctx.drawImage(lightSoft[0], P.x - gw / 2, P.y - gw / 2, gw, gw);
       ctx.globalCompositeOperation = 'source-over';
 
-      if (facing) {
-        // 分条带做透视贴图
+      {
+        // 逐条带透视贴图（背面镜像显示，压暗半透明）
         const strips = 14;
         const srcW = p.img.width / strips;
         const uStep = p.ww / strips;
         const ih = p.img.height;
+        const yTop = yw + vy * halfH, yBot = yw - vy * halfH;
         ctx.globalAlpha = 1;
         for (let k = 0; k < strips; k++) {
           const u0 = -halfW + k * uStep;
           const u1 = u0 + uStep;
-          project(cx0 + ux * u0, yTop, cz0 + uz * u0, QA);
-          project(cx0 + ux * u1, yTop, cz0 + uz * u1, QB);
-          project(cx0 + ux * u0, yBot, cz0 + uz * u0, QC);
+          project(cxp + ux * u0 + vx * halfH, yTop, czp + uz * u0 + vz * halfH, QA);
+          project(cxp + ux * u1 + vx * halfH, yTop, czp + uz * u1 + vz * halfH, QB);
+          project(cxp + ux * u0 - vx * halfH, yBot, czp + uz * u0 - vz * halfH, QC);
           const a = (QB.x - QA.x) / srcW;
           const b = (QB.y - QA.y) / srcW;
           const c = (QC.x - QA.x) / ih;
@@ -753,22 +764,20 @@
           ctx.drawImage(p.img, k * srcW, 0, srcW, ih, 0, 0, srcW, ih);
         }
         ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-      } else {
-        // 背面：深色压克力面板
-        const grad = ctx.createLinearGradient(QTL.x, QTL.y, QBL.x, QBL.y);
-        grad.addColorStop(0, 'rgba(14,30,52,0.9)');
-        grad.addColorStop(0.5, 'rgba(8,18,34,0.94)');
-        grad.addColorStop(1, 'rgba(5,12,24,0.96)');
-        ctx.beginPath();
-        ctx.moveTo(QTL.x, QTL.y);
-        ctx.lineTo(QTR.x, QTR.y);
-        ctx.lineTo(QBR.x, QBR.y);
-        ctx.lineTo(QBL.x, QBL.y);
-        ctx.closePath();
-        ctx.globalAlpha = 0.8;
-        ctx.fillStyle = grad;
-        ctx.fill();
-        ctx.globalAlpha = 1;
+
+        if (!facing) {
+          // 背面：照片压暗，像透过压克力板看到
+          ctx.beginPath();
+          ctx.moveTo(QTL.x, QTL.y);
+          ctx.lineTo(QTR.x, QTR.y);
+          ctx.lineTo(QBR.x, QBR.y);
+          ctx.lineTo(QBL.x, QBL.y);
+          ctx.closePath();
+          ctx.globalAlpha = 0.58;
+          ctx.fillStyle = '#071322';
+          ctx.fill();
+          ctx.globalAlpha = 1;
+        }
       }
 
       // 金属边框
@@ -787,22 +796,31 @@
     ctx.globalAlpha = 1;
   }
 
-  /* ============ 背景音乐（Web Audio 实时合成，无外部音频文件） ============ */
+  /* ============ 背景音乐：Deck the Halls（公版，Web Audio 实时合成） ============ */
   const Music = (() => {
-    const BEAT = 0.54;
-    // 《Jingle Bells》主旋律（公有领域），[MIDI 音高, 拍数]
-    const MELODY = [
-      [64, 1], [64, 1], [64, 1], [64, 1], [64, 1], [64, 1], [64, 1], [67, 1],
-      [60, 1], [62, 1], [64, 2],
-      [65, 1], [65, 1], [65, 1], [65, 1], [65, 1], [64, 1], [64, 1], [64, 1],
-      [62, 1], [62, 1], [64, 1], [62, 1], [67, 2]
-    ];
-    const CHORDS = [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]];
+    const BEAT = 0.44;                    // 四分音符
     const midi2f = m => 440 * Math.pow(2, (m - 69) / 12);
 
+    // [MIDI, 拍数]，1 = C4(60)
+    // G F E D C D E C | D E F D E D C B C | 反复 | 后半段 fa-la-la
+    const MELODY = [
+      [67, .5], [65, .5], [64, .5], [62, .5], [60, .5], [62, .5], [64, .5], [60, .5],
+      [62, .5], [64, .5], [65, .5], [62, .5], [64, .5], [62, .5], [60, .5], [59, .5], [60, .5],
+      [67, .5], [65, .5], [64, .5], [62, .5], [60, .5], [62, .5], [64, .5], [60, .5],
+      [62, .5], [64, .5], [65, .5], [62, .5], [64, .5], [62, .5], [60, .5], [59, .5], [60, .5],
+      [62, .5], [64, .5], [65, .5], [62, .5],
+      [64, .5], [65, .5], [67, .5], [62, .5],
+      [64, .5], [65, .5], [67, .5], [69, .5], [71, .5], [72, .5],
+      [71, .5], [69, .5], [67, .5],
+      [67, .5], [65, .5], [64, .5], [62, .5], [60, .5], [62, .5], [64, .5], [60, .5],
+      [69, .5], [69, .5], [69, .5], [69, .5], [67, .5], [65, .5],
+      [64, .5], [62, .5], [60, .5]
+    ];
+    // C 与 G 交替：欢快的“咚-嚓”伴奏
+    const CHORDS = [[48, 52, 55], [55, 59, 62]];
+
     let ac = null, bus = null, master = null, noise = null;
-    let nextNote = 0, nextPad = 0, step = 0, chord = 0, timer = 0;
-    let on = true;
+    let nextNote = 0, step = 0, beatPos = 0, on = true, timer = 0;
 
     function init() {
       if (ac) return ac;
@@ -819,16 +837,16 @@
         bus.connect(master);
 
         const dl = ac.createDelay(1);
-        dl.delayTime.value = 0.33;
-        const dg = ac.createGain(); dg.gain.value = 0.2;
-        const fb = ac.createGain(); fb.gain.value = 0.22;
+        dl.delayTime.value = 0.30;
+        const dg = ac.createGain(); dg.gain.value = 0.18;
+        const fb = ac.createGain(); fb.gain.value = 0.2;
         bus.connect(dl);
         dl.connect(dg);
         dg.connect(master);
         dg.connect(fb);
         fb.connect(dl);
 
-        noise = ac.createBuffer(1, Math.floor(ac.sampleRate * 0.4), ac.sampleRate);
+        noise = ac.createBuffer(1, Math.floor(ac.sampleRate * 0.35), ac.sampleRate);
         const nd = noise.getChannelData(0);
         for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
       } catch (err) {
@@ -840,7 +858,7 @@
     function bell(freq, t0, dur, gain) {
       const g = ac.createGain();
       g.gain.setValueAtTime(0.0001, t0);
-      g.gain.exponentialRampToValueAtTime(gain, t0 + 0.014);
+      g.gain.exponentialRampToValueAtTime(gain, t0 + 0.012);
       g.gain.exponentialRampToValueAtTime(0.0004, t0 + dur);
       g.connect(bus);
       const voice = (f, type, amt) => {
@@ -852,27 +870,41 @@
         o.connect(gg);
         gg.connect(g);
         o.start(t0);
-        o.stop(t0 + dur + 0.1);
+        o.stop(t0 + dur + 0.08);
       };
       voice(freq, 'sine', 1);
-      voice(freq * 2.004, 'sine', 0.32);
-      voice(freq * 3.02, 'triangle', 0.1);
+      voice(freq * 2.01, 'sine', 0.28);
+      voice(freq * 3.04, 'triangle', 0.09);
     }
 
     function pad(notes, t0, dur) {
       const g = ac.createGain();
       g.gain.setValueAtTime(0.0001, t0);
-      g.gain.linearRampToValueAtTime(0.052, t0 + dur * 0.4);
+      g.gain.linearRampToValueAtTime(0.05, t0 + dur * 0.35);
       g.gain.linearRampToValueAtTime(0.0001, t0 + dur);
       g.connect(bus);
       notes.forEach((m, i) => {
         const o = ac.createOscillator();
         o.type = i === 0 ? 'triangle' : 'sine';
-        o.frequency.value = midi2f(m) * (1 + (i - 1) * 0.0025);
+        o.frequency.value = midi2f(m) * (1 + (i - 1) * 0.002);
         o.connect(g);
         o.start(t0);
         o.stop(t0 + dur + 0.05);
       });
+    }
+
+    function bass(midi, t0, dur) {
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(0.11, t0 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0006, t0 + dur);
+      g.connect(bus);
+      const o = ac.createOscillator();
+      o.type = 'triangle';
+      o.frequency.value = midi2f(midi);
+      o.connect(g);
+      o.start(t0);
+      o.stop(t0 + dur + 0.04);
     }
 
     function sparkle(t0) {
@@ -881,34 +913,44 @@
       src.buffer = noise;
       const bp = ac.createBiquadFilter();
       bp.type = 'bandpass';
-      bp.frequency.value = 6400;
-      bp.Q.value = 1.3;
+      bp.frequency.value = 6800;
+      bp.Q.value = 1.2;
       const g = ac.createGain();
       g.gain.setValueAtTime(0.0001, t0);
-      g.gain.exponentialRampToValueAtTime(0.07, t0 + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.45);
+      g.gain.exponentialRampToValueAtTime(0.055, t0 + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.28);
       src.connect(bp);
       bp.connect(g);
       g.connect(bus);
       src.start(t0);
-      src.stop(t0 + 0.5);
+      src.stop(t0 + 0.3);
     }
 
     function schedule() {
       if (!ac || ac.state !== 'running') return;
       const now = ac.currentTime;
-      while (nextNote < now + 0.8) {
-        const [m, beats] = MELODY[step % MELODY.length];
+      while (nextNote < now + 0.9) {
+        const idx = step % MELODY.length;
+        if (idx === 0) beatPos = 0;
+
+        const m = MELODY[idx][0];
+        const beats = MELODY[idx][1];
         const dur = beats * BEAT;
-        if (m > 0) bell(midi2f(m), nextNote, Math.max(0.5, dur * 1.6), 0.11);
-        if (step % 6 === 0) sparkle(nextNote + 0.03);
+        if (m > 0) bell(midi2f(m), nextNote, Math.max(0.34, dur * 2.4), 0.10);
+
+        const bar = Math.floor(beatPos / 4 + 1e-6);
+        const chord = CHORDS[bar % 2];
+        const onBeat = Math.abs(beatPos - Math.round(beatPos / 2) * 2) < 1e-6;
+        const onBar = Math.abs(beatPos - bar * 4) < 1e-6;
+        if (onBeat) {
+          bass(chord[0], nextNote, 0.30);
+          sparkle(nextNote + 0.01);
+        }
+        if (onBar) pad(chord, nextNote, 4 * BEAT);
+
+        beatPos += beats;
         nextNote += dur;
         step++;
-      }
-      while (nextPad < now + 0.8) {
-        pad(CHORDS[chord % CHORDS.length], nextPad, 3.7);
-        nextPad += 3.6;
-        chord++;
       }
     }
 
@@ -921,16 +963,15 @@
       }
       if (!timer) {
         nextNote = ac.currentTime + 0.12;
-        nextPad = ac.currentTime + 0.12;
         step = 0;
-        chord = 0;
+        beatPos = 0;
         timer = setInterval(schedule, 40);
         schedule();
       }
       const t = ac.currentTime;
       master.gain.cancelScheduledValues(t);
       master.gain.setValueAtTime(Math.max(master.gain.value, 0.0001), t);
-      master.gain.exponentialRampToValueAtTime(0.78, t + 1.8);
+      master.gain.exponentialRampToValueAtTime(0.8, t + 1.6);
       on = true;
       return true;
     }
@@ -940,12 +981,15 @@
       const t = ac.currentTime;
       master.gain.cancelScheduledValues(t);
       master.gain.setValueAtTime(Math.max(master.gain.value, 0.0001), t);
-      master.gain.exponentialRampToValueAtTime(0.0001, t + 0.6);
+      master.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
       on = false;
     }
 
     function toggle() {
-      if (!ac || !timer || !on) return start(), on;
+      if (!ac || !timer || !on) {
+        start();
+        return on;
+      }
       fadeOut();
       return on;
     }
@@ -953,8 +997,7 @@
     return { start, fadeOut, toggle, isOn: () => on, ready: () => !!ac };
   })();
 
-  /* ============ 上传与缩略图 ============ */
-  const chipsEl = document.getElementById('chips');
+  /* ============ 上传、长按清空、音乐开关 ============ */
   const fileInput = document.getElementById('fileInput');
   const photoBtn = document.getElementById('photoBtn');
   const musicBtn = document.getElementById('musicBtn');
@@ -969,34 +1012,15 @@
     toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2000);
   }
 
-  function renderChips() {
-    chipsEl.innerHTML = '';
-    photos.forEach((p, i) => {
-      if (!p.url) return;
-      const chip = document.createElement('div');
-      chip.className = 'chip';
-      const im = document.createElement('img');
-      im.src = p.url;
-      im.alt = '照片 ' + (i + 1);
-      const x = document.createElement('button');
-      x.type = 'button';
-      x.className = 'chip-x';
-      x.textContent = '×';
-      x.addEventListener('click', ev => {
-        ev.stopPropagation();
-        removePhoto(i);
-      });
-      chip.appendChild(im);
-      chip.appendChild(x);
-      chipsEl.appendChild(chip);
-    });
-  }
-
   function removePhoto(i) {
     const p = photos.splice(i, 1)[0];
     if (p && p.url) URL.revokeObjectURL(p.url);
     layoutPhotos();
-    renderChips();
+  }
+
+  function clearPhotos() {
+    photos.forEach(p => { if (p.url) URL.revokeObjectURL(p.url); });
+    photos.length = 0;
   }
 
   function addFiles(files) {
@@ -1007,13 +1031,13 @@
     }
     const room = MAX_PHOTOS - photos.length;
     if (room <= 0) {
-      toast('最多 ' + MAX_PHOTOS + ' 张，先删一张');
+      toast('最多 ' + MAX_PHOTOS + ' 张，长按相机清空');
       return;
     }
     imgs.slice(0, room).forEach(file => {
       const url = URL.createObjectURL(file);
       const img = new Image();
-      const item = { img, url, ar: 1, ready: false };
+      const item = makePhoto(img, url);
       img.onload = () => {
         item.ar = img.naturalHeight / Math.max(1, img.naturalWidth);
         item.ready = true;
@@ -1028,12 +1052,29 @@
       photos.push(item);
     });
     layoutPhotos();
-    renderChips();
-    toast(imgs.length > room ? '只放得下 ' + MAX_PHOTOS + ' 张' : '照片已挂上树');
+    toast(imgs.length > room ? '只放得下 ' + MAX_PHOTOS + ' 张' : '照片已加入 · 绕树飞舞');
     hideHint();
   }
 
+  // 单击：选图；长按 0.6s：清空全部（不再有底部缩略图条）
+  let pressTimer = 0, longPressed = false;
+  photoBtn.addEventListener('pointerdown', () => {
+    longPressed = false;
+    pressTimer = setTimeout(() => {
+      longPressed = true;
+      if (photos.length) {
+        clearPhotos();
+        toast('照片已清空');
+      } else {
+        toast('还没有照片');
+      }
+    }, 600);
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => {
+    photoBtn.addEventListener(t, () => clearTimeout(pressTimer));
+  });
   photoBtn.addEventListener('click', () => {
+    if (longPressed) { longPressed = false; return; }
     fileInput.click();
     hideHint();
   });
@@ -1066,6 +1107,7 @@
       addFiles(e.dataTransfer.files);
     }
   });
+
 
   /* ============ 主循环 ============ */
   let lastT = performance.now();

@@ -1,6 +1,6 @@
 # christmas-tree-v17.6
 
-A single-file, canvas-rendered Christmas tree — 3000 points of winter light, with live music and your own photos hanging on it.
+A single-file, canvas-rendered Christmas tree — thousands of points of winter light, with cheerful live music and your own photos flying around it.
 
 **Live:** https://wangkeyx.github.io/christmas-tree-v17.6/
 
@@ -8,8 +8,8 @@ A single-file, canvas-rendered Christmas tree — 3000 points of winter light, w
 
 - 3D point-cloud tree (golden-angle spiral + cone distribution), depth-sorted and projected in real time
 - 150 spiral fairy lights with per-bulb twinkle phase and glow sprites
-- **Background music** synthesised on the fly with the Web Audio API — a bell melody over pad chords, no audio file, no external request
-- **Photo upload** (button, drag & drop, up to 5): each photo becomes a textured 3D card pinned to the tree surface, perspective-mapped strip by strip and **rotating together with the tree** — it foreshortens, shows its dark back panel, and disappears behind the trunk as the tree spins
+- **Background music** synthesised on the fly with the Web Audio API — *Deck the Halls* on bells over C/G pad chords with sleigh-bell sparkle, no audio file, no external request
+- **Photo upload** (button, drag & drop, up to 5): each photo becomes a textured 3D card that **orbits the tree on its own random path** — different height, radius, speed, bob and roll — perspective-mapped strip by strip, turning to face you as it comes round the front, showing a dark back panel and dimming as it passes behind the trunk
 - Tilted camera; drag to rotate, wheel / pinch to zoom, tap to burst sparks
 - Eight-ray star topper, parallax snow, twinkling sky, ground glow, vignette
 - No dependencies, no build step — one `index.html`
@@ -29,7 +29,8 @@ xdg-open index.html  # Linux
 | Wheel / pinch | Zoom |
 | Tap the tree | Burst of sparks |
 | ♪ button | Music on / off (starts automatically on your first touch) |
-| Photo button | Pick 1–5 images; chips show what's hanging |
+| Photo button | Pick 1–5 images — they start orbiting the tree |
+| Long-press the photo button | Clear all photos |
 
 Browsers only allow audio after a user gesture, so the first tap on the page starts the music.
 
